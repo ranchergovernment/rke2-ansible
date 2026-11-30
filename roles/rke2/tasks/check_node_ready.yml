@@ -19,22 +19,20 @@
     - api_server_status.state == "present"
   tags: ["configure"]
 
-- name: Get node_metrics
-  ansible.builtin.uri:
-    url: https://localhost:10250/metrics
-    return_content: true
-    ca_path: "{{ rke2_data_dir }}/server/tls/server-ca.crt"
-    client_cert: "{{ rke2_data_dir }}/server/tls/client-admin.crt"
-    client_key: "{{ rke2_data_dir }}/server/tls/client-admin.key"
-  register: node_metrics
-  when:
-    - not rke2_legacy_ansible_modern_python
-  retries: "{{ check_node_ready_retries }}"
-  delay: "{{ check_node_ready_delay }}"
-  ignore_errors: "{{ check_node_ready_ignore_errors }}"
-  tags: ["configure"]
+#- name: Get node_metrics
+#  ansible.builtin.uri:
+#    url: https://localhost:10250/metrics
+#    return_content: true
+#    ca_path: "{{ rke2_data_dir }}/server/tls/server-ca.crt"
+#    client_cert: "{{ rke2_data_dir }}/server/tls/client-admin.crt"
+#    client_key: "{{ rke2_data_dir }}/server/tls/client-admin.key"
+#  register: node_metrics
+#  retries: "{{ check_node_ready_retries }}"
+#  delay: "{{ check_node_ready_delay }}"
+#  ignore_errors: "{{ check_node_ready_ignore_errors }}"
+#  tags: ["configure"]
 
-# WIP: Work around for legacy Ansible and modern Python
+# Work around for legacy Ansible and modern Python
 #########################################################################
 - name: Get node_metrics with curl  # noqa: command-instead-of-module
   ansible.builtin.command:
@@ -45,8 +43,6 @@
       --key "{{ rke2_data_dir }}/server/tls/client-admin.key"
       -w "%{http_code}"
       https://localhost:10250/metrics
-  when:
-    - rke2_legacy_ansible_modern_python
   register: node_metrics_raw
   retries: "{{ check_node_ready_retries }}"
   delay: "{{ check_node_ready_delay }}"
@@ -61,7 +57,6 @@
       status: "{{ (node_metrics_raw.stdout.splitlines() | last | default('')) | int }}"
       content: "{{ (node_metrics_raw.stdout.splitlines()[:-1] | join('\n')) }}"
   when:
-    - rke2_legacy_ansible_modern_python
     - node_metrics_raw is defined
     - node_metrics_raw.stdout is defined
     - node_metrics_raw.stdout | length > 0

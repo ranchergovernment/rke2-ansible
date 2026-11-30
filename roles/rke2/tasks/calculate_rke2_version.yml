@@ -1,22 +1,18 @@
 ---
 
-- name: Get versions from update.rke2.io
-  ansible.builtin.uri:
-    url: https://update.rke2.io/v1-release/channels/{{ rke2_channel }}
-    follow_redirects: safe
-    remote_src: true
-  register: rke2_version_url
-  when:
-    - not rke2_legacy_ansible_modern_python
+#- name: Get versions from update.rke2.io
+#  ansible.builtin.uri:
+#    url: https://update.rke2.io/v1-release/channels/{{ rke2_channel }}
+#    follow_redirects: safe
+#    remote_src: true
+#  register: rke2_version_url
+#
+#- name: Set rke2_install_version fact from internet source
+#  ansible.builtin.set_fact:
+#    rke2_install_version: "{{ rke2_version_url.url | ansible.builtin.urlsplit('path') | ansible.builtin.basename }}"
+#  changed_when: false
 
-- name: Set rke2_install_version fact from internet source
-  ansible.builtin.set_fact:
-    rke2_install_version: "{{ rke2_version_url.url | ansible.builtin.urlsplit('path') | ansible.builtin.basename }}"
-  changed_when: false
-  when:
-    - not rke2_legacy_ansible_modern_python
-
-# WIP: Attempt to fix mismatch between legacy Ansible and modern python
+# Temporary fix for mismatch between legacy Ansible and modern python
 ######################################################################################
 - name: Curl versions from update.rke2.io  # noqa: command-instead-of-module
   ansible.builtin.command:
@@ -29,6 +25,4 @@
 - name: Normalize curl output
   ansible.builtin.set_fact:
     rke2_install_version: "{{ rke2_version_url_raw.stdout | trim | ansible.builtin.urlsplit('path') | ansible.builtin.basename }}"
-  when:
-    - rke2_legacy_ansible_modern_python
 ######################################################################################
