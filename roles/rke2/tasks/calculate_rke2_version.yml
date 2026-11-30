@@ -17,8 +17,6 @@
 - name: Curl versions from update.rke2.io  # noqa: command-instead-of-module
   ansible.builtin.command:
     cmd: curl -s -o /dev/null -L -w "%{url_effective}" https://update.rke2.io/v1-release/channels/{{ rke2_channel }}
-  when:
-    - rke2_legacy_ansible_modern_python
   register: rke2_version_url_raw
   changed_when: false
 
