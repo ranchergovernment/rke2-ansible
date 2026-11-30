@@ -19,18 +19,18 @@
     - api_server_status.state == "present"
   tags: ["configure"]
 
-#- name: Get node_metrics
-#  ansible.builtin.uri:
-#    url: https://localhost:10250/metrics
-#    return_content: true
-#    ca_path: "{{ rke2_data_dir }}/server/tls/server-ca.crt"
-#    client_cert: "{{ rke2_data_dir }}/server/tls/client-admin.crt"
-#    client_key: "{{ rke2_data_dir }}/server/tls/client-admin.key"
-#  register: node_metrics
-#  retries: "{{ check_node_ready_retries }}"
-#  delay: "{{ check_node_ready_delay }}"
-#  ignore_errors: "{{ check_node_ready_ignore_errors }}"
-#  tags: ["configure"]
+# - name: Get node_metrics
+#   ansible.builtin.uri:
+#     url: https://localhost:10250/metrics
+#     return_content: true
+#     ca_path: "{{ rke2_data_dir }}/server/tls/server-ca.crt"
+#     client_cert: "{{ rke2_data_dir }}/server/tls/client-admin.crt"
+#     client_key: "{{ rke2_data_dir }}/server/tls/client-admin.key"
+#   register: node_metrics
+#   retries: "{{ check_node_ready_retries }}"
+#   delay: "{{ check_node_ready_delay }}"
+#   ignore_errors: "{{ check_node_ready_ignore_errors }}"
+#   tags: ["configure"]
 
 # Work around for legacy Ansible and modern Python
 #########################################################################
