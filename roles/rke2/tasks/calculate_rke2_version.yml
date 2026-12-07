@@ -28,13 +28,13 @@
 - name: Verify rke2_install_version is properly set
   ansible.builtin.assert:
     that:
-      - rke2_version is defined
-      - rke2_version is string
-      - rke2_version is ansible.builtin.regex('^v\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?\+rke2r\d+$')
+      - rke2_install_version is defined
+      - rke2_install_version is string
+      - rke2_install_version is ansible.builtin.regex('^v\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?\+rke2r\d+$')
     fail_msg: >-
       Failed to fetch an RKE2 version, got '{{ rke2_install_version | default('undefined') }}' instead
       Exiting to avoid writing a misconfigured repo file
       Upstream is likely pushing an update
       Wait a few minutes and re-run this playbook
-    success_msg: "Installing RKE2 version: {{ rke2_version }}"
+    success_msg: "Installing RKE2 version: {{ rke2_install_version }}"
 ######################################################################################
