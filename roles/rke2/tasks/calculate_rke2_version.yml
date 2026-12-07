@@ -20,15 +20,7 @@
   register: rke2_version_url_raw
   changed_when: false
 
-- name: debug print rke2_version_url_raw
-  ansible.builtin.debug:
-    var: rke2_version_url_raw
-
 - name: Normalize curl output
   ansible.builtin.set_fact:
     rke2_install_version: "{{ rke2_version_url_raw.stdout | trim | ansible.builtin.urlsplit('path') | ansible.builtin.basename }}"
-
-- name: debug print rke2_install_version
-  ansible.builtin.debug:
-    var: rke2_install_version
 ######################################################################################
