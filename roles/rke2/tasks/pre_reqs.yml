@@ -51,8 +51,8 @@
   ansible.builtin.dnf:
     name: "kernel-modules-extra-{{ ansible_facts['kernel'] }}"
     state: present
-    register: rke2_kme_pin
-    failed_when: false
+  register: rke2_kme_pin
+  failed_when: false
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
@@ -62,7 +62,7 @@
   ansible.builtin.dnf:
     name: "kernel-modules-extra"
     state: present
-    register: rke2_kme_fallback
+  register: rke2_kme_fallback
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
