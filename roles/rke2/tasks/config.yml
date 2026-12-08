@@ -25,6 +25,13 @@
   notify: Restart {{ service_name }}
   tags: ["configure"]
 
+# Reboot the machine when there is a kernel upgrade
+- name: Reboot for kernel upgrade
+  notify:
+    - Reboot the machine
+  when:
+    - rke2_reboot
+
 - name: Copy systemctl file for kernel hardening
   ansible.builtin.copy:
     src: "{{ (install_method == 'rpm') | ternary('/usr/share/rke2/rke2-cis-sysctl.conf', rke2_tarball_install_dir + '/share/rke2/rke2-cis-sysctl.conf') }}"
