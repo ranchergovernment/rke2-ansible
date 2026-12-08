@@ -66,7 +66,7 @@
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
-    - rke2_kme_pin.failed | default(false)
+    - rke2_kme_pin.rc != 0
     - rke2_allow_kernel_updates | default(false)
 
 # Fail unless kernel updates are explicitly permitted
@@ -81,16 +81,16 @@
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
-    - rke2_kmod_pinned_result.failed | default(false)
+    - rke2_kme_pin.rc != 0
     - not (rke2_allow_kernel_module_fallback | default(false) | bool)
 
 # WIP: Attempt to use the extant rke2_reboot flag for simplicity's sake
-- name: Prep for reboot for kernel upgrade
+- name: Prep reboot for kernel upgrade
   ansible.builtin.set_fact:
     rke2_reboot = true
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
-    - rke2_kme_pin.failed | default(false)
+    - rke2_kme_pin.rc != 0
     - rke2_kme_fallback.changed
     - rke2_allow_kernel_updates | default(false)
