@@ -54,3 +54,23 @@
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
+
+# Maintain compatibility with EL9 running against modern hosts (EL10, SLE Micro 6, etc)
+# Ansible before 2.16 builtins get_url and uri pass a deprecated argument to modern Python (3.12+)
+- name: Check if curl is installed and working  # noqa: command-instead-of-module
+  ansible.builtin.command: curl --version
+  register: curl_check
+  failed_when: false
+  changed_when: false
+
+- name: Set has_curl fact based on exit status
+  ansible.builtin.set_fact:
+    has_curl: "{{ curl_check.rc == 0 }}"
+
+- name: Enforce new curl requirement
+  ansible.builtin.assert:
+    that:
+      - has_curl
+    fail_msg: >-
+      The RKE2 Ansible Playbook requires curl as of v2.1.1
+    success_msg: "Host has curl available"
