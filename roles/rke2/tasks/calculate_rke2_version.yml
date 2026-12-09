@@ -18,23 +18,12 @@
   ansible.builtin.command:
     cmd: curl -s -o /dev/null -L -w "%{url_effective}" https://update.rke2.io/v1-release/channels/{{ rke2_channel }}
   register: rke2_version_url_raw
-  changed_when: false
+  retries: 30
+  delay: 5
+  until:
+    - (rke2_version_url_raw.stdout | trim | ansible.builtin.urlsplit('path') | ansible.builtin.basename) is ansible.builtin.regex('^v\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9.-]+)?\\+rke2r\\d+$')
 
 - name: Normalize curl output
   ansible.builtin.set_fact:
     rke2_install_version: "{{ rke2_version_url_raw.stdout | trim | ansible.builtin.urlsplit('path') | ansible.builtin.basename }}"
-
-# This avoids a situation where we write a bad repo file that requires manual intervention to fix
-- name: Verify rke2_install_version is properly set
-  ansible.builtin.assert:
-    that:
-      - rke2_install_version is defined
-      - rke2_install_version is string
-      - rke2_install_version is ansible.builtin.regex('^v\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?\+rke2r\d+$')
-    fail_msg: >-
-      Failed to fetch an RKE2 version, got '{{ rke2_install_version | default('undefined') }}' instead
-      Exiting to avoid writing a misconfigured repo file
-      Upstream is likely pushing an update
-      Wait a few minutes and re-run this playbook
-    success_msg: "Installing RKE2 version: {{ rke2_install_version }}"
 ######################################################################################
