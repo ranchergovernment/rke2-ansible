@@ -67,7 +67,7 @@
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
     - rke2_kme_pin.rc != 0
-    - rke2_allow_kernel_updates | default(false)
+    - rke2_allow_kernel_updates
 
 # Fail unless kernel updates are explicitly permitted
 - name: Failed to install kernel-modules-extra on EL10
@@ -82,15 +82,16 @@
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
     - rke2_kme_pin.rc != 0
-    - not (rke2_allow_kernel_module_fallback | default(false) | bool)
+    - not rke2_allow_kernel_updates
 
-# WIP: Attempt to use the extant rke2_reboot flag for simplicity's sake
+# Set reboot handler
 - name: Prep reboot for kernel upgrade
   ansible.builtin.set_fact:
-    rke2_reboot = true
+    rke2_reboot: true
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
     - rke2_kme_pin.rc != 0
-    - rke2_kme_fallback.changed
-    - rke2_allow_kernel_updates | default(false)
+    - rke2_allow_kernel_updates
+  notify:
+    - Reboot the machine

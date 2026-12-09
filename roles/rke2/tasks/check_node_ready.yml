@@ -1,5 +1,8 @@
 ---
 
+- name: Flush_handlers
+  ansible.builtin.meta: flush_handlers
+
 - name: Wait for k8s apiserver
   ansible.builtin.wait_for:
     host: localhost
