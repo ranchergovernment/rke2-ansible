@@ -18,6 +18,5 @@ jobs:
     uses: ./.github/workflows/reusable_integration_testing.yml
     with: 
       os: rocky10
-      packages: kernel-modules-extra
       ssh_user: rocky
     secrets: inherit
