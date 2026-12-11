@@ -114,6 +114,12 @@ jobs:
           cat ./${{ inputs.os }}/hosts.yml
           cat ansible.cfg
 
+      - name: Install EL10 hosts requirements
+        if: inputs.os == 'rocky10'
+        run: |
+          sudo dnf -y install kernel-modules-extra
+          sudo systemctl reboot --no-wall || sudo reboot
+
       - name: Run playbook
         run: |
           ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i ./${{ inputs.os }}/hosts.yml -u ${{ inputs.ssh_user }} -vv --private-key .key ./playbooks/install.yml
