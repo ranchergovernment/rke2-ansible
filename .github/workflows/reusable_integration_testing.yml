@@ -99,6 +99,7 @@ jobs:
           mkdir ./${{ inputs.os }}
           export RKE2_SERVER=$(aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" "Name=tag:Owner,Values=rke2-ansible-github-actions" "Name=tag:NodeType,Values=Server" "Name=tag:github_run,Values=$GITHUB_RUN_ID" "Name=tag:os_test,Values=${{ inputs.os }}" --query "Reservations[*].Instances[*].PublicIpAddress" --output text | head -1)
           export RKE2_AGENT=$(aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" "Name=tag:Owner,Values=rke2-ansible-github-actions" "Name=tag:NodeType,Values=Agent" "Name=tag:github_run,Values=$GITHUB_RUN_ID" "Name=tag:os_test,Values=${{ inputs.os }}" --query "Reservations[*].Instances[*].PublicIpAddress" --output text | head -1)
+          echo "RKE2_AGENT=$RKE2_AGENT" >> "$GITHUB_ENV"
           yq --null-input '.rke2_cluster.children.rke2_servers.hosts.master-01.ansible_host = strenv(RKE2_SERVER)' > ./${{ inputs.os }}/hosts.yml
           yq -i '.all.vars.rke2_kubernetes_api_server_host = strenv(RKE2_SERVER)' ./${{ inputs.os }}/hosts.yml
           yq -i '.rke2_cluster.children.rke2_agents.hosts.worker-01.ansible_host = strenv(RKE2_AGENT)' ./${{ inputs.os }}/hosts.yml
@@ -117,8 +118,16 @@ jobs:
       - name: Install EL10 hosts requirements
         if: inputs.os == 'rocky10'
         run: |
-          sudo dnf -y install kernel-modules-extra
-          sudo systemctl reboot --no-wall || sudo reboot
+          SSH_OPTS="-i .key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5"
+          ssh $SSH_OPTS "${{ inputs.ssh_user }}@$RKE2_AGENT" "sudo dnf -y install kernel-modules-extra && sudo sh -c 'nohup sleep 2 && systemctl reboot --no-wall >/dev/null 2>&1 &'"
+          sleep 5
+          for i in $(seq 1 30); do
+            if ssh $SSH_OPTS "${{ inputs.ssh_user }}@$RKE2_AGENT" "true" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 5
+          done
+          ssh $SSH_OPTS "${{ inputs.ssh_user }}@$RKE2_AGENT" "true"
 
       - name: Run playbook
         run: |
