@@ -183,6 +183,30 @@
         state: present
       notify: "Restart {{ service_name }}"
 
+    - name: Blacklist open-source NVIDIA drivers
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/99-nvidia-blacklist.conf
+        content: |
+          blacklist nouveau
+          blacklist nova-core
+        mode: "0644"
+        owner: root
+        group: root
+      register: rke2_nvidia_blacklist
+
+    - name: Blacklist open-source NVIDIA drivers during early boot
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/grubby
+          - --update-kernel=ALL
+          - --args=rd.driver.blacklist=nouveau rd.driver.blacklist=nova-core
+      changed_when: rke2_nvidia_blacklist.changed
+
+    - name: Rebuild initramfs with NVIDIA driver blacklist
+      ansible.builtin.command:
+        cmd: /usr/bin/dracut --regenerate-all --force
+      when: rke2_nvidia_blacklist.changed
+
     - name: Detect NVIDIA PCI devices
       ansible.builtin.command:
         cmd: "/usr/sbin/lspci -d 10de:"
@@ -216,12 +240,41 @@
           '{{ rke2_nvidia_module_vermagic.stdout }}'. Rebuild the artifact
           bundle with the target GPU host kernel version.
 
+    - name: Check for loaded open-source NVIDIA drivers
+      ansible.builtin.stat:
+        path: "/sys/module/{{ item }}"
+      loop:
+        - nouveau
+        - nova_core
+      register: rke2_nvidia_conflicting_modules
+
+    - name: Unload open-source NVIDIA drivers
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/modprobe
+          - --remove
+          - "{{ item.item }}"
+      loop: "{{ rke2_nvidia_conflicting_modules.results }}"
+      when: item.stat.exists
+      register: rke2_nvidia_unload_results
+
     - name: Load the NVIDIA kernel module
       ansible.builtin.command:
         cmd: /usr/sbin/modprobe nvidia
       register: rke2_nvidia_module_load
       changed_when: false
-      failed_when: rke2_nvidia_module_load.rc != 0
+      failed_when: false
+
+    - name: Require the NVIDIA kernel module to load
+      ansible.builtin.assert:
+        that:
+          - rke2_nvidia_module_load.rc == 0
+        fail_msg: >-
+          The NVIDIA kernel module could not load on {{ inventory_hostname }}:
+          {{ rke2_nvidia_module_load.stderr | default('unknown modprobe error') }}.
+          Verify that PCI GPU passthrough is active and that nouveau/nova-core
+          can be unloaded. If either module is still in use, reboot the worker
+          with the managed blacklist applied and rerun the playbook.
 
     - name: Verify the NVIDIA driver can see a GPU
       ansible.builtin.command:
