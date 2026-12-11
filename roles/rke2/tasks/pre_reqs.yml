@@ -46,52 +46,12 @@
 
 # RKE2 requires kernel-modules-extra on EL10
 # Documentation: https://docs.rke2.io/install/requirements
-# Attempt to avoid reboot and kernel upgrades 
-- name: Attempt to install kernel-modules-extra for host-specific kernel
-  ansible.builtin.dnf:
-    name: "kernel-modules-extra-{{ ansible_facts['kernel'] }}"
-    state: present
-  register: rke2_kme_pin
-  failed_when: false
-  when:
-    - ansible_facts['os_family'] == 'RedHat'
-    - ansible_facts['distribution_version'] is match('^10')
-
-# Fallback when appropriate
-- name: Fallback to kernel-modules-extra when the host-specific kernel version is unavailable
-  ansible.builtin.dnf:
-    name: "kernel-modules-extra"
-    state: present
-  register: rke2_kme_fallback
-  when:
-    - ansible_facts['os_family'] == 'RedHat'
-    - ansible_facts['distribution_version'] is match('^10')
-    - rke2_kme_pin.rc != 0
-    - rke2_allow_kernel_updates
-
-# Fail unless kernel updates are explicitly permitted
-- name: Failed to install kernel-modules-extra on EL10
+- name: EL10 requires kernel-modules-extra 
   ansible.builtin.fail:
     msg: >
-      kernel-modules-extra is a required package for RKE2 on EL10
-      We were unable to install kernel-modules-extra for your specific kernel
-      If you do not care about kernel versions, you may set rke2_allow_kernel_updates to true
-      Be warned that enabling rke2_allow_kernel_updates will trigger a reboot of all hosts
-      If you cannot update your kernel, you will need to fetch the kernel-modules-extra build for your specific kernel from your operating system's vault and install it on your hosts
+      kernel-modules-extra is a required package for RKE2 on EL10 https://docs.rke2.io/install/requirements
+      Hosts may require a reboot if the kernel was updated when kernel-modules-extra was installed
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
-    - rke2_kme_pin.rc != 0
-    - not rke2_allow_kernel_updates
-
-# Set reboot handler
-- name: Prep reboot for kernel upgrade
-  ansible.builtin.set_fact:
-    rke2_reboot: true
-  when:
-    - ansible_facts['os_family'] == 'RedHat'
-    - ansible_facts['distribution_version'] is match('^10')
-    - rke2_kme_pin.rc != 0
-    - rke2_allow_kernel_updates
-  notify:
-    - Reboot the machine
+    - "'kernel-modules-extra' not in ansible_facts['packages']" 
