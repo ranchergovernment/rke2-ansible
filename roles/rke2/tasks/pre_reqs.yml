@@ -46,7 +46,7 @@
 
 # RKE2 requires kernel-modules-extra on EL10
 # Documentation: https://docs.rke2.io/install/requirements
-- name: EL10 requires kernel-modules-extra 
+- name: EL10 requires kernel-modules-extra
   ansible.builtin.fail:
     msg: >
       kernel-modules-extra is a required package for RKE2 on EL10 https://docs.rke2.io/install/requirements
@@ -54,4 +54,4 @@
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
-    - "'kernel-modules-extra' not in ansible_facts['packages']" 
+    - "'kernel-modules-extra' not in ansible_facts['packages']"
