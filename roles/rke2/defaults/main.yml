@@ -112,9 +112,6 @@ rke2_ignore_firewalld: false
 ## Clean/Delete created .repo files in /etc/yum.repos.d/
 rke2_clean_repos: false
 
-## Default to deny kernel updates by default
-rke2_allow_kernel_updates: false
-
 # Should not be changed:
 rke2_metrics_running: false
 rke2_node_ready: "false"
