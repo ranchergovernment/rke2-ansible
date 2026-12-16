@@ -184,13 +184,12 @@ jobs:
           AGENT2="${{ inputs.ssh_user }}@$RKE2_AGENT2"
           ssh $SSH_OPTS "$AGENT2" "sudo dnf -y install kernel-modules-extra && sudo sh -c 'nohup sleep 2 && systemctl reboot --no-wall >/dev/null 2>&1 &'"
 
-          echo "Waiting for reboot..."
           sleep 15
 
           for i in $(seq 1 20); do
             AGENT2_DOWN=0
             ssh $SSH_OPTS "$AGENT2" "true" >/dev/null 2>&1 || AGENT2_DOWN=1
-            if [ "AGENT2_DOWN" -eq 1 ]; then
+            if [ "$AGENT2_DOWN" -eq 1 ]; then
               break
             fi
             sleep 3
@@ -199,14 +198,11 @@ jobs:
           for i in $(seq 1 40); do
             AGENT2_UP=0
             ssh $SSH_OPTS "$AGENT2" "true" >/dev/null 2>&1 && AGENT2_UP=1
-            if [ "$AGENT2_UP -eq 1]; then
+            if [ "$AGENT2_UP" -eq 1 ]; then
               break
             fi
             sleep 5
           done
-          echo "Done!"
-
-          ssh $SSH_OPTS "$AGENT2" "uname -r"
 
       - name: Run playbook again with added host
         run: |
