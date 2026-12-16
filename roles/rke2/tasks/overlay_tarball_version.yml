@@ -1,0 +1,12 @@
+---
+- name: Get tarball RKE2 version from tarball contents
+  ansible.builtin.shell: >-
+    set -o pipefail &&
+    tar -xOf {{ temp_dir.path }}/rke2.linux-{{ arch }}.tar.gz bin/rke2 |
+    tr -c '[:alnum:]+._-' '\n' |
+    awk '/^v[0-9]+\.[0-9]+\.[0-9]+\+rke2r[0-9]+$/ { if (ver == "") ver = $0 } END { if (ver != "") print ver; else exit 1 }'
+  register: rke2_tarball_version_tmp
+  changed_when: false
+  args:
+    executable: /usr/bin/bash
+

@@ -1,0 +1,50 @@
+---
+- name: Add fapolicyd rules
+  ansible.builtin.copy:
+    content: "{{ fapolicyd_rules }}"
+    dest: /etc/fapolicyd/rules.d/80-rke2.rules
+    mode: '0644'
+    owner: root
+    group: fapolicyd
+  when:
+    - ansible_facts.services["fapolicyd.service"] is defined
+  vars:
+    fapolicyd_rke2_data_dir: >-
+      {{
+        rke2_data_dir
+        | default(
+            (host_rke2_config | default({})).get(
+              'data-dir',
+              (group_rke2_config | default({})).get(
+                'data-dir',
+                (cluster_rke2_config | default({})).get('data-dir', '/var/lib/rancher/rke2')
+              )
+            )
+          )
+      }}
+    fapolicyd_rules: |
+      allow perm=any all : dir={{ fapolicyd_rke2_data_dir }}/
+      allow perm=any all : dir=/opt/cni/
+      allow perm=any all : dir=/run/k3s/
+      allow perm=any all : dir=/var/lib/kubelet/
+  notify: Restart fapolicyd
+  tags: ["setup-os"]
+
+- name: Check whether fapolicyd rules need recompiling
+  ansible.builtin.command:
+    cmd: /usr/sbin/fagenrules --check
+  register: fapolicyd_rules_check
+  changed_when: "'Rules have changed' in fapolicyd_rules_check.stdout"
+  when:
+    - ansible_facts.services["fapolicyd.service"] is defined
+  tags: ["setup-os"]
+
+- name: Compile updated fapolicyd rules
+  ansible.builtin.command:
+    cmd: /usr/sbin/fagenrules --load
+  changed_when: true
+  when:
+    - fapolicyd_rules_check is not skipped
+    - fapolicyd_rules_check is changed
+  notify: Restart fapolicyd
+  tags: ["setup-os"]

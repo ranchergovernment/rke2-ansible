@@ -59,6 +59,8 @@ Tarball Install/Air-Gap Install
 -------------------------------  
 Air-Gap/Tarball install information can be found [here](./docs/tarball_install.md)
 
+Development branch overlay integration points are documented [here](./docs/branch-overlay.md).
+
 
 Kubeconfig
 ----------

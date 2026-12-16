@@ -14,12 +14,8 @@
     - not rke2_reboot
     - ansible_facts.services["fapolicyd.service"].state == "running"
 
-- name: Update fapolicyd trust database
-  ansible.builtin.command:
-    cmd: /usr/sbin/fapolicyd-cli -u
-  changed_when: true
-  when:
-    - not rke2_reboot
+- name: Load fapolicyd trust handler
+  ansible.builtin.import_tasks: overlay_fapolicyd.yml
 
 - name: Restart rke2-server
   ansible.builtin.service:

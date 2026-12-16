@@ -1,0 +1,225 @@
+---
+- name: Build merged node-label list
+  ansible.builtin.set_fact:
+    rke2_node_labels_merged: >-
+      {{
+        (
+          (cluster_rke2_config | default({})).get('node-label', [])
+          + (group_rke2_config | default({})).get('node-label', [])
+          + (host_rke2_config | default({})).get('node-label', [])
+        ) | list
+      }}
+  tags: ["setup-os"]
+
+- name: Detect NVIDIA GPU role
+  ansible.builtin.set_fact:
+    rke2_nvidia_enabled: >-
+      {{
+        'gpu=true' in rke2_node_labels_merged
+        and 'accelerator=nvidia' in rke2_node_labels_merged
+      }}
+  tags: ["setup-os"]
+
+- name: Install NVIDIA RPM prerequisites on GPU nodes
+  when:
+    - ansible_facts.os_family in ["RedHat", "Rocky"]
+    - rke2_nvidia_enabled | bool
+  tags: ["setup-os"]
+  block:
+    - name: Check Secure Boot state
+      ansible.builtin.command:
+        cmd: /usr/bin/mokutil --sb-state
+      register: rke2_secure_boot_state
+      changed_when: false
+      failed_when: rke2_secure_boot_state.rc != 0
+
+    - name: Require Secure Boot to be disabled for NVIDIA workers
+      ansible.builtin.assert:
+        that:
+          - "'SecureBoot enabled' not in rke2_secure_boot_state.stdout"
+        fail_msg: >-
+          Secure Boot is enabled on {{ inventory_hostname }}. Disable Secure Boot
+          at the hypervisor or physical firmware level before installing the
+          NVIDIA driver, then reboot the host and rerun this playbook.
+
+    - name: Ensure NVIDIA RPM artifacts path is configured
+      ansible.builtin.assert:
+        that:
+          - rke2_nvidia_rpms_path | length > 0
+        fail_msg: >-
+          rke2_nvidia_rpms_path must be set to a local directory containing
+          NVIDIA RPM artifacts when gpu=true and accelerator=nvidia are set.
+
+    - name: NVIDIA RPM | Make temp dir
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .nvidia-install
+      register: nvidia_temp_dir
+
+    - name: Sanitize NVIDIA RPM dir path
+      ansible.builtin.set_fact:
+        sanitized_nvidia_rpms_path: "{{ rke2_nvidia_rpms_path | regex_replace('\\/$', '') }}"
+
+    - name: Send NVIDIA RPM dir from local control machine
+      ansible.builtin.copy:
+        src: "{{ sanitized_nvidia_rpms_path }}/"
+        dest: "{{ nvidia_temp_dir.path }}/nvidia_rpms"
+        mode: '0755'
+
+    - name: Find NVIDIA RPM files in local directory
+      ansible.builtin.find:
+        paths: "{{ nvidia_temp_dir.path }}/nvidia_rpms"
+        patterns: "*.rpm"
+      register: nvidia_rpm_files
+
+    - name: Ensure NVIDIA RPM artifacts exist
+      ansible.builtin.assert:
+        that:
+          - nvidia_rpm_files.files | length > 0
+        fail_msg: >-
+          No NVIDIA RPM files were found in {{ rke2_nvidia_rpms_path }}.
+          Run artifacts/download-artifacts.sh to populate NVIDIA artifacts.
+
+    - name: Find NVIDIA RPM signing keys
+      ansible.builtin.find:
+        paths: "{{ nvidia_temp_dir.path }}/nvidia_rpms"
+        patterns:
+          - "*.pub"
+          - "*.key"
+      register: nvidia_rpm_key_files
+
+    - name: Import NVIDIA RPM signing keys
+      ansible.builtin.rpm_key:
+        state: present
+        key: "{{ item.path }}"
+      loop:
+        "{{ nvidia_rpm_key_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: nvidia_rpm_key_files.files | length > 0
+
+    - name: Install all found NVIDIA RPM packages
+      ansible.builtin.dnf:
+        name: "{{ nvidia_rpm_files.files | map(attribute='path') | list }}"
+        state: present
+      notify: "Restart {{ service_name }}"
+
+    - name: Blacklist open-source NVIDIA drivers
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/99-nvidia-blacklist.conf
+        content: |
+          blacklist nouveau
+          blacklist nova-core
+        mode: "0644"
+        owner: root
+        group: root
+      register: rke2_nvidia_blacklist
+
+    - name: Blacklist open-source NVIDIA drivers during early boot
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/grubby
+          - --update-kernel=ALL
+          - --args=rd.driver.blacklist=nouveau rd.driver.blacklist=nova-core
+      changed_when: rke2_nvidia_blacklist.changed
+
+    - name: Rebuild initramfs with NVIDIA driver blacklist
+      ansible.builtin.command:
+        cmd: /usr/bin/dracut --regenerate-all --force
+      when: rke2_nvidia_blacklist.changed
+
+    - name: Detect NVIDIA PCI devices
+      ansible.builtin.command:
+        cmd: "/usr/sbin/lspci -d 10de:"
+      register: rke2_nvidia_pci_devices
+      changed_when: false
+      failed_when: rke2_nvidia_pci_devices.rc != 0
+
+    - name: Require NVIDIA hardware on GPU-labeled hosts
+      ansible.builtin.assert:
+        that:
+          - rke2_nvidia_pci_devices.stdout_lines | length > 0
+        fail_msg: >-
+          {{ inventory_hostname }} has gpu=true and accelerator=nvidia, but no
+          NVIDIA PCI device is visible. Verify PCI/GPU passthrough in the
+          hypervisor and reboot the host.
+
+    - name: Read NVIDIA kernel module metadata
+      ansible.builtin.command:
+        cmd: /usr/sbin/modinfo --field vermagic nvidia
+      register: rke2_nvidia_module_vermagic
+      changed_when: false
+      failed_when: rke2_nvidia_module_vermagic.rc != 0
+
+    - name: Require an NVIDIA module matching the running kernel
+      ansible.builtin.assert:
+        that:
+          - rke2_nvidia_module_vermagic.stdout.startswith(ansible_facts.kernel)
+        fail_msg: >-
+          The installed NVIDIA kernel module is not built for the running
+          kernel {{ ansible_facts.kernel }}. Module metadata is
+          '{{ rke2_nvidia_module_vermagic.stdout }}'. Rebuild the artifact
+          bundle with the target GPU host kernel version.
+
+    - name: Check for loaded open-source NVIDIA drivers
+      ansible.builtin.stat:
+        path: "/sys/module/{{ item }}"
+      loop:
+        - nouveau
+        - nova_core
+      register: rke2_nvidia_conflicting_modules
+
+    - name: Unload open-source NVIDIA drivers
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/modprobe
+          - --remove
+          - "{{ item.item }}"
+      loop: "{{ rke2_nvidia_conflicting_modules.results }}"
+      when: item.stat.exists
+      register: rke2_nvidia_unload_results
+
+    - name: Load the NVIDIA kernel module
+      ansible.builtin.command:
+        cmd: /usr/sbin/modprobe nvidia
+      register: rke2_nvidia_module_load
+      changed_when: false
+      failed_when: false
+
+    - name: Require the NVIDIA kernel module to load
+      ansible.builtin.assert:
+        that:
+          - rke2_nvidia_module_load.rc == 0
+        fail_msg: >-
+          The NVIDIA kernel module could not load on {{ inventory_hostname }}:
+          {{ rke2_nvidia_module_load.stderr | default('unknown modprobe error') }}.
+          Verify that PCI GPU passthrough is active and that nouveau/nova-core
+          can be unloaded. If either module is still in use, reboot the worker
+          with the managed blacklist applied and rerun the playbook.
+
+    - name: Verify the NVIDIA driver can see a GPU
+      ansible.builtin.command:
+        cmd: /usr/bin/nvidia-smi --list-gpus
+      register: rke2_nvidia_gpu_list
+      changed_when: false
+      failed_when: rke2_nvidia_gpu_list.rc != 0
+
+    - name: Verify the NVIDIA container runtime
+      ansible.builtin.command:
+        cmd: /usr/bin/nvidia-container-cli info
+      register: rke2_nvidia_runtime_check
+      changed_when: false
+      failed_when: rke2_nvidia_runtime_check.rc != 0
+
+    - name: Enable NVIDIA persistence mode
+      ansible.builtin.service:
+        name: nvidia-persistenced
+        state: started
+        enabled: true
+
+    - name: Clean up NVIDIA temporary directory
+      ansible.builtin.file:
+        path: "{{ nvidia_temp_dir.path }}"
+        state: absent
+      when: nvidia_temp_dir.path is defined
+

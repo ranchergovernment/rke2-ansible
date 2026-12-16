@@ -81,41 +81,8 @@
   ansible.builtin.include_tasks: configure_rke2.yml
   tags: ["cis"]
 
-- name: Set NVIDIA deployment status for the cluster
-  ansible.builtin.set_fact:
-    rke2_cluster_has_nvidia_agents: >-
-      {{
-        groups['rke2_agents']
-        | map('extract', hostvars, 'rke2_nvidia_enabled')
-        | select('equalto', true)
-        | list
-        | length > 0
-      }}
-  run_once: true
-  tags: ["configure", "addons"]
-
-- name: Ensure RKE2 server manifest directory exists
-  ansible.builtin.file:
-    path: "{{ rke2_data_dir }}/server/manifests"
-    state: directory
-    owner: root
-    group: root
-    mode: "0750"
-  when:
-    - inventory_hostname == groups['rke2_servers'][0]
-    - rke2_cluster_has_nvidia_agents | bool
-    - rke2_nvidia_device_plugin_enabled | bool
-  tags: ["configure", "addons"]
-
-- name: Deploy NVIDIA device plugin manifest
-  ansible.builtin.copy:
-    content: "{{ lookup('template', 'nvidia-device-plugin.yml.j2') }}"
-    dest: "{{ rke2_data_dir }}/server/manifests/ansible-nvidia-device-plugin.yaml"
-    mode: "0600"
-  when:
-    - inventory_hostname == groups['rke2_servers'][0]
-    - rke2_cluster_has_nvidia_agents | bool
-    - rke2_nvidia_device_plugin_enabled | bool
+- name: Configure NVIDIA device plugin manifest
+  ansible.builtin.import_tasks: overlay_nvidia_manifest.yml
   tags: ["configure", "addons"]
 
 - name: Include task file add_manifest_addons.yml

@@ -1,0 +1,8 @@
+---
+- name: Update fapolicyd trust database
+  ansible.builtin.command:
+    cmd: /usr/sbin/fapolicyd-cli -u
+  changed_when: true
+  when:
+    - not rke2_reboot
+

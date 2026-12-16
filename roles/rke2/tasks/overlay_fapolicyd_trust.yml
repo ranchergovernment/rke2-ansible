@@ -1,0 +1,34 @@
+---
+- name: TARBALL | Find RKE2 executables for fapolicyd trust
+  ansible.builtin.find:
+    paths:
+      - "{{ rke2_tarball_install_dir }}/bin"
+      - "{{ rke2_data_dir }}/data"
+    file_type: file
+    recurse: true
+  register: rke2_fapolicyd_files
+  when:
+    - ansible_facts.services["fapolicyd.service"] is defined
+    - ansible_facts.services["fapolicyd.service"].state == "running"
+
+- name: TARBALL | Trust RKE2 executables with fapolicyd
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/fapolicyd-cli
+      - -f
+      - add
+      - "{{ item.path }}"
+  register: rke2_fapolicyd_trust
+  loop: "{{ rke2_fapolicyd_files.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - ansible_facts.services["fapolicyd.service"] is defined
+    - ansible_facts.services["fapolicyd.service"].state == "running"
+    - item.path.startswith(rke2_tarball_install_dir + "/bin/")
+      or "/bin/" in item.path
+  changed_when: "'nothing to add' not in rke2_fapolicyd_trust.stderr"
+  failed_when:
+    - rke2_fapolicyd_trust.rc != 0
+    - "'nothing to add' not in rke2_fapolicyd_trust.stderr"
+  notify: Update fapolicyd trust database

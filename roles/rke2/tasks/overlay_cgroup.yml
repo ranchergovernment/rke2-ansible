@@ -1,0 +1,54 @@
+---
+- name: Check whether cgroup v2 is active
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: rke2_cgroup_v2
+  when: rke2_enable_cgroup_v2 | bool
+  tags: ["setup-os"]
+
+- name: Ensure grubby is installed for cgroup v2 kernel configuration
+  ansible.builtin.package:
+    name: grubby
+    state: present
+  when:
+    - rke2_enable_cgroup_v2 | bool
+    - not rke2_cgroup_v2.stat.exists
+    - ansible_facts.os_family in ["RedHat", "Rocky"]
+  tags: ["setup-os"]
+
+- name: Enable cgroup v2 on RHEL-family hosts
+  ansible.builtin.command:
+    argv:
+      - grubby
+      - --update-kernel=ALL
+      - --args=systemd.unified_cgroup_hierarchy=1
+  register: rke2_cgroup_v2_bootstrap
+  changed_when: true
+  when:
+    - rke2_enable_cgroup_v2 | bool
+    - not rke2_cgroup_v2.stat.exists
+    - ansible_facts.os_family in ["RedHat", "Rocky"]
+  notify: Reboot the machine
+  tags: ["setup-os"]
+
+- name: Reboot after enabling cgroup v2
+  ansible.builtin.set_fact:
+    rke2_reboot: true
+  when:
+    - rke2_cgroup_v2_bootstrap is defined
+    - rke2_cgroup_v2_bootstrap.changed
+  tags: ["setup-os"]
+
+- name: Require cgroup v2 on unsupported hosts
+  ansible.builtin.assert:
+    that:
+      - rke2_cgroup_v2.stat.exists
+    fail_msg: >-
+      RKE2 requires cgroup v2, but this host is using cgroup v1 and the role
+      cannot configure cgroup v2 automatically on this operating system.
+  when:
+    - rke2_enable_cgroup_v2 | bool
+    - not rke2_cgroup_v2.stat.exists
+    - ansible_facts.os_family not in ["RedHat", "Rocky"]
+  tags: ["setup-os"]
+
