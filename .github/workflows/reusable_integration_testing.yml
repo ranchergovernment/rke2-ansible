@@ -143,9 +143,11 @@ jobs:
 
           POST_KERNEL=$(ssh $SSH_OPTS "$TARGET" "uname -r")
           echo "Confirmed running kernel: $POST_KERNEL"
+          rpm -qa | grep kernel-modules-extra
 
       - name: Run playbook
         run: |
+          rpm -qa | grep kernel-modules-extra
           ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i ./${{ inputs.os }}/hosts.yml -u ${{ inputs.ssh_user }} -vv --private-key .key ./playbooks/install.yml
 
       - name: Run playbook again for idempotency
