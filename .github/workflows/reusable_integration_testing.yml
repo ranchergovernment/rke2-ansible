@@ -99,10 +99,8 @@ jobs:
           mkdir ./${{ inputs.os }}
           export RKE2_SERVER=$(aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" "Name=tag:Owner,Values=rke2-ansible-github-actions" "Name=tag:NodeType,Values=Server" "Name=tag:github_run,Values=$GITHUB_RUN_ID" "Name=tag:os_test,Values=${{ inputs.os }}" --query "Reservations[*].Instances[*].PublicIpAddress" --output text | head -1)
           export RKE2_AGENT=$(aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" "Name=tag:Owner,Values=rke2-ansible-github-actions" "Name=tag:NodeType,Values=Agent" "Name=tag:github_run,Values=$GITHUB_RUN_ID" "Name=tag:os_test,Values=${{ inputs.os }}" --query "Reservations[*].Instances[*].PublicIpAddress" --output text | head -1)
-          export RKE2_AGENT2=$(aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" "Name=tag:Owner,Values=rke2-ansible-github-actions" "Name=tag:NodeType,Values=Agent" "Name=tag:github_run,Values=$GITHUB_RUN_ID" "Name=tag:os_test,Values=${{ inputs.os }}" --query "Reservations[*].Instances[*].PublicIpAddress" --output text | head -1)
           echo "RKE2_SERVER=$RKE2_SERVER" >> "$GITHUB_ENV"
           echo "RKE2_AGENT=$RKE2_AGENT" >> "$GITHUB_ENV"
-          echo "RKE2_AGENT2=$RKE2_AGENT2" >> "$GITHUB_ENV"
           yq --null-input '.rke2_cluster.children.rke2_servers.hosts.master-01.ansible_host = strenv(RKE2_SERVER)' > ./${{ inputs.os }}/hosts.yml
           yq -i '.all.vars.rke2_kubernetes_api_server_host = strenv(RKE2_SERVER)' ./${{ inputs.os }}/hosts.yml
           yq -i '.rke2_cluster.children.rke2_agents.hosts.worker-01.ansible_host = strenv(RKE2_AGENT)' ./${{ inputs.os }}/hosts.yml
@@ -118,28 +116,24 @@ jobs:
           cat ./${{ inputs.os }}/hosts.yml
           cat ansible.cfg
 
-      - name: Install EL10 hosts requirements
+      - name: Install EL10 modules on the first two hosts
         if: inputs.os == 'rocky10'
         run: |
           SSH_OPTS="-i .key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5"
           SERVER="${{ inputs.ssh_user }}@$RKE2_SERVER"
           AGENT="${{ inputs.ssh_user }}@$RKE2_AGENT"
-          AGENT2="${{ inputs.ssh_user }}@$RKE2_AGENT2"
           ssh $SSH_OPTS "$SERVER" "sudo dnf -y install kernel-modules-extra && sudo sh -c 'nohup sleep 2 && systemctl reboot --no-wall >/dev/null 2>&1 &'"
           ssh $SSH_OPTS "$AGENT" "sudo dnf -y install kernel-modules-extra && sudo sh -c 'nohup sleep 2 && systemctl reboot --no-wall >/dev/null 2>&1 &'"
-          ssh $SSH_OPTS "$AGENT2" "sudo dnf -y install kernel-modules-extra && sudo sh -c 'nohup sleep 2 && systemctl reboot --no-wall >/dev/null 2>&1 &'"
 
           echo "Waiting for reboot..."
           sleep 15
 
           for i in $(seq 1 20); do
             AGENT_DOWN=0
-            AGENT2_DOWN=0
             SERVER_DOWN=0
             ssh $SSH_OPTS "$AGENT" "true" >/dev/null 2>&1 || AGENT_DOWN=1
-            ssh $SSH_OPTS "$AGENT2" "true" >/dev/null 2>&1 || AGENT2_DOWN=1
             ssh $SSH_OPTS "$SERVER" "true" >/dev/null 2>&1 || SERVER_DOWN=1
-            if [ "$AGENT_DOWN" -eq 1 ] && [ "$SERVER_DOWN" -eq 1 ] && [ "AGENT2_DOWN" -eq 1 ]; then
+            if [ "$AGENT_DOWN" -eq 1 ] && [ "$SERVER_DOWN" -eq 1 ]; then
               break
             fi
             sleep 3
@@ -147,12 +141,10 @@ jobs:
 
           for i in $(seq 1 40); do
             AGENT_UP=0
-            AGENT2_UP=0
             SERVER_UP=0
             ssh $SSH_OPTS "$AGENT" "true" >/dev/null 2>&1 && AGENT_UP=1
-            ssh $SSH_OPTS "$AGENT2" "true" >/dev/null 2>&1 && AGENT2_UP=1
             ssh $SSH_OPTS "$SERVER" "true" >/dev/null 2>&1 && SERVER_UP=1
-            if [ "$AGENT_UP" -eq 1 ] && [ "$SERVER_UP" -eq 1 ] && [ "$AGENT2_UP -eq 1]; then
+            if [ "$AGENT_UP" -eq 1 ] && [ "$SERVER_UP" -eq 1 ] &&; then
               break
             fi
             sleep 5
@@ -161,7 +153,6 @@ jobs:
 
           ssh $SSH_OPTS "$SERVER" "uname -r"
           ssh $SSH_OPTS "$AGENT" "uname -r"
-          ssh $SSH_OPTS "$AGENT2" "uname -r"
 
       - name: Run playbook
         run: |
@@ -184,11 +175,43 @@ jobs:
       - name: Update inventory hosts.yml with added host
         run: |
           export RKE2_AGENT2=$(aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" "Name=tag:Owner,Values=rke2-ansible-github-actions" "Name=tag:NodeType,Values=ExtraNode" "Name=tag:github_run,Values=$GITHUB_RUN_ID" "Name=tag:os_test,Values=${{ inputs.os }}" --query "Reservations[*].Instances[*].PublicIpAddress" --output text | head -1)
+          echo "RKE2_AGENT2=$RKE2_AGENT2" >> "$GITHUB_ENV"
           yq -i '.rke2_cluster.children.rke2_agents.hosts.worker-02.ansible_host = strenv(RKE2_AGENT2)' ./${{ inputs.os }}/hosts.yml
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: us-east-2
+
+      - name: Install EL10 modules on the last host 
+        if: inputs.os == 'rocky10'
+        run: |
+          SSH_OPTS="-i .key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5"
+          AGENT2="${{ inputs.ssh_user }}@$RKE2_AGENT2"
+          ssh $SSH_OPTS "$AGENT2" "sudo dnf -y install kernel-modules-extra && sudo sh -c 'nohup sleep 2 && systemctl reboot --no-wall >/dev/null 2>&1 &'"
+
+          echo "Waiting for reboot..."
+          sleep 15
+
+          for i in $(seq 1 20); do
+            AGENT2_DOWN=0
+            ssh $SSH_OPTS "$AGENT2" "true" >/dev/null 2>&1 || AGENT2_DOWN=1
+            if [ "AGENT2_DOWN" -eq 1 ]; then
+              break
+            fi
+            sleep 3
+          done
+
+          for i in $(seq 1 40); do
+            AGENT2_UP=0
+            ssh $SSH_OPTS "$AGENT2" "true" >/dev/null 2>&1 && AGENT2_UP=1
+            if [ "$AGENT2_UP -eq 1]; then
+              break
+            fi
+            sleep 5
+          done
+          echo "Done!"
+
+          ssh $SSH_OPTS "$AGENT2" "uname -r"
 
       - name: Run playbook again with added host
         run: |
