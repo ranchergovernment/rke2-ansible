@@ -75,3 +75,4 @@
     fail_msg: >-
       The RKE2 Ansible Playbook requires curl as of v2.1.1
     success_msg: "Host has curl available"
+
