@@ -6,15 +6,28 @@
     state: directory
     mode: '0644'
 
-- name: Download images tar files url
-  ansible.builtin.get_url:
-    url: "{{ item }}"
-    dest: "{{ rke2_data_dir }}/agent/images"
-    mode: "0644"
+# - name: Download images tar files url
+#   ansible.builtin.get_url:
+#     url: "{{ item }}"
+#     dest: "{{ rke2_data_dir }}/agent/images"
+#     mode: "0644"
+#   when:
+#     - rke2_images_urls != []
+#   with_items: "{{ rke2_images_urls }}"
+#   notify: "Restart {{ service_name }}"
+
+# Fix mismatch between legacy Ansible and modern Python
+#################################################################################################
+- name: Use curl to download images tar files url  # noqa: command-instead-of-module
+  ansible.builtin.shell: >-
+    curl -sSfL "{{ item }}" -o "{{ rke2_data_dir }}/agent/images/{{ item | basename }}"
+    && chmod 0644 "{{ rke2_data_dir }}/agent/images/{{ item | basename }}"
   when:
     - rke2_images_urls != []
-  with_items: "{{ rke2_images_urls }}"
+  loop: "{{ rke2_images_urls }}"
   notify: "Restart {{ service_name }}"
+  changed_when: true
+#################################################################################################
 
 - name: Copy local tarball images
   ansible.builtin.copy:
