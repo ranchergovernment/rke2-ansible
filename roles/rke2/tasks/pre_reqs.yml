@@ -44,13 +44,14 @@
   notify: Restart fapolicyd
   tags: ["setup-os"]
 
-# RKE2 list kernel-modules-extra as a hard requirement
+# RKE2 requires kernel-modules-extra on EL10
 # Documentation: https://docs.rke2.io/install/requirements
-# Specifying the kernel here avoids potential reboot in the event the kernel is upgraded
-- name: Ensure kernel-modules-extra is installed on EL10
-  ansible.builtin.dnf:
-    name: "kernel-modules-extra-{{ ansible_facts['kernel'] }}"
-    state: present
+- name: EL10 requires kernel-modules-extra
+  ansible.builtin.fail:
+    msg: >
+      kernel-modules-extra is a required package for RKE2 on EL10 https://docs.rke2.io/install/requirements
+      Hosts may require a reboot if the kernel was updated when kernel-modules-extra was installed
   when:
     - ansible_facts['os_family'] == 'RedHat'
     - ansible_facts['distribution_version'] is match('^10')
+    - "'kernel-modules-extra' not in ansible_facts['packages']"
