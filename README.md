@@ -33,10 +33,12 @@ Platforms
 [![Lint](https://github.com/rancherfederal/rke2-ansible/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/rancherfederal/rke2-ansible/actions/workflows/lint.yml) [![Rocky](https://github.com/rancherfederal/rke2-ansible/actions/workflows/rocky.yml/badge.svg?branch=main)](https://github.com/rancherfederal/rke2-ansible/actions/workflows/rocky.yml) [![Ubuntu](https://github.com/rancherfederal/rke2-ansible/actions/workflows/ubuntu.yml/badge.svg?branch=main)](https://github.com/rancherfederal/rke2-ansible/actions/workflows/ubuntu.yml)
 
 The RKE2 Ansible playbook supports:
-- Rocky 8, and 9
-- RedHat: 8, and 9
+- Rocky: 8, 9, and 10
+- RedHat: 8, 9, and 109
 - Ubuntu: 22, and 24
 
+> [!CAUTION]
+> EL10 hosts require the kernel-modules-extra package as documented [here](https://docs.rke2.io/install/requirements). Hosts which had their kernels updated as part of the kernel-modules-extra install require a reboot. If you cannot change your kernel version, you can fetch the kernel-modules-extra package for your specific kernel from your OS's vault.
 
 System requirements
 -------------------
