@@ -151,3 +151,7 @@ rke2_reboot: false
 rke2_version_majmin: ""
 rke2_version_rpm: ""
 rke2_package_state: "installed"
+rke2_tu_probe: false
+rke2_btrfs: false
+rke2_host_fs_ro: false
+rke2_immutable_host: false

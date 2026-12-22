@@ -25,6 +25,12 @@
     - rke2_add_iptables_rules | bool
   tags: ["setup-os"]
 
+- name: Include task file to check for immutable operating system on SLES/SLE Micro
+  ansible.builtin.include_tasks: immutable_check.yml
+  tags: ["setup-os"]
+  when:
+    - ansible_facts['os_family'] == 'sles' or ansible_facts['os_family'] == 'sle-micro'
+
 - name: Add fapolicyd rules
   ansible.builtin.copy:
     content: "{{ fapolicyd_rules }}"
