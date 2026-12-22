@@ -1,0 +1,49 @@
+---
+
+# We need to run a few checks when we encounter SLES or SLEM
+# This series of checks should determine with high accuracy whether we are on SLES vanilla or immutable
+- name: Check for transactional-update binary
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/sbin/transactional-update
+    - /sbin/transactional-update
+  register: rke2_tu_probe
+  changed_when: false
+  failed_when: false
+
+- name: Set fact for transactional-update
+  ansible.builtin.set_fact:
+    rke2_has_tu: true
+  loop: "{{ rke2_tu_probe.results }}"
+  when: item.stat.exists | default(false)
+
+- name: Inspect filesystem type
+  ansible.builtin.command:
+    cmd: findmnt -no FSTYPE --target /
+  register: rke2_root_fstype
+  changed_when: false
+  failed_when: false
+
+- name: Set fact for filesystem type
+  ansible.builtin.set_fact:
+    rke2_btrfs: "{{ rke2_root_fstype.stdout == 'btrfs' }}"
+
+- name: Inspect filesystem permissions
+  ansible.builtin.command:
+    cmd: findmnt -no OPTIONS --target /
+  register: rke2_fs_opts
+  changed_when: false
+  failed_when: false
+
+- name: Set fact for RO root filesystem
+  ansible.builtin.set_fact:
+    rke2_host_fs_ro: "{{ ((rke2_fs_opts.stdout | trim).split(',') | first) == 'ro' }}"
+
+- name: Set fact for immutable OS
+  ansible.builtin.set_fact:
+    rke2_immutable_host: true
+  when:
+    - rke2_has_tu
+    - rke2_btrfs
+    - rke2_host_fs_ro

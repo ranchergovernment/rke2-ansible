@@ -1,0 +1,12 @@
+---
+
+# WIP: Install dependencies for SLES Immutable
+- name: Install rpm for Python3
+  ansible.builtin.package:
+    present: python3-rpm 
+  changed_when: true
+
+- name: Install tar if necessary
+  ansible.builtin.package:
+    present: tar
+  changed_when: true
