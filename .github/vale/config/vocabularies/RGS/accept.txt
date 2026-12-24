@@ -22,3 +22,4 @@ containerd
 SELinux
 systemctl
 iptables
+inotify

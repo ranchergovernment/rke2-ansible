@@ -112,6 +112,11 @@ rke2_ignore_firewalld: false
 ## Clean/Delete created .repo files in /etc/yum.repos.d/
 rke2_clean_repos: false
 
+## Minimum fs.inotify.max_user_instances and fs.inotify.max_user_watches for each node, for example 8192 and 1048576.
+## Blank leaves the host's limit alone. A host limit that is already higher is kept.
+rke2_inotify_max_user_instances: ""
+rke2_inotify_max_user_watches: ""
+
 # Should not be changed:
 rke2_metrics_running: false
 rke2_node_ready: "false"
