@@ -15,6 +15,7 @@
   - [Structuring Your Variable Files](#structuring-your-variable-files)
   - [Enabling SELinux](#enabling-selinux)
   - [Enabling CIS Modes](#enabling-cis-modes)
+  - [Raising inotify Limits](#raising-inotify-limits)
   - [Special Variables](#special-variables)
     - [RKE2 Config Variables](#rke2-config-variables)
     - [Defining the RKE2 Version](#defining-the-rke2-version)
@@ -87,7 +88,7 @@ This playbook collects the needed details from all nodes before running the inst
 The RKE2 role currently contains seven tags ("cis", "setup-os", "configure", "addons", "setup-root", "stig", "never"). Some must be run after the cluster is installed and some may happen before. When using these tags caution is advised.   
 
 - "cis" only runs the needed tasks to run the "cis_hardening.yml" task set. This task sets up the etcd user, configures systemctl, and reboots.
-- "setup-os" is used to run the "pre-reqs.yml" task set. This configures FirewallD, iptables, NetworkManager, and FapolicyD.
+- "setup-os" is used to run the "pre-reqs.yml" task set. This configures FirewallD, iptables, NetworkManager, inotify limits, and FapolicyD.
 - "configure" will update just the RKE2 configuration files. This does not include the add on manifests. 
 - "addons" is used to deploy the addon files, including post and pre-deployment manifests.
 - "setup-root" sets the root user up for access to `kubectl` and other useful binaries. 
@@ -160,6 +161,24 @@ rke2_cluster:
           profile: cis 
 ```
 For more information please see the RKE2 documentation, [here](https://docs.rke2.io/security/hardening_guide).
+
+
+## Raising inotify Limits
+Nodes that run many pods can use up the kernel's inotify limits. Running out of instances often shows up as `too many open files`, and running out of watches as `no space left on device`. The role leaves these limits alone unless you set one or both of the variables below:
+
+__group_vars/all.yml:__
+```yaml
+---
+rke2_inotify_max_user_instances: 8192
+rke2_inotify_max_user_watches: 1048576
+```
+  - `rke2_inotify_max_user_instances`: Minimum value for `fs.inotify.max_user_instances`. The kernel default is 128.
+  - `rke2_inotify_max_user_watches`: Minimum value for `fs.inotify.max_user_watches`. Recent kernels pick a default between 8192 and 1048576 based on the host's memory. This applies to Linux 5.11 and later, and to some distribution kernels with the change backported, such as RHEL 8. Other kernels use 8192.
+
+The limits are written to `/etc/sysctl.d/90-rke2-inotify.conf` and applied without a reboot or an RKE2 restart.
+
+> [!NOTE]
+> The role only raises these limits. If a host already has a higher value, the role keeps that value and writes it to the file. To lower a limit or stop managing it, clear the variable, then edit or remove the file and set the value with `sysctl -w`. If your distribution copies `/etc/sysctl.d` into the `initramfs`, rebuild that too. At boot, or when `systemd-sysctl` restarts, a file in `/etc/sysctl.d` that sorts after this one can still override it.
 
 
 ## Special Variables  

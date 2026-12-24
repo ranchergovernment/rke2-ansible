@@ -25,6 +25,15 @@
     - rke2_add_iptables_rules | bool
   tags: ["setup-os"]
 
+- name: Raise inotify limits
+  ansible.builtin.include_tasks: inotify_limits.yml
+  vars:
+    rke2_inotify_requested:
+      max_user_instances: "{{ rke2_inotify_max_user_instances | default('', true) | string }}"
+      max_user_watches: "{{ rke2_inotify_max_user_watches | default('', true) | string }}"
+  when: (rke2_inotify_max_user_instances | default('', true) | string | length > 0) or (rke2_inotify_max_user_watches | default('', true) | string | length > 0)
+  tags: ["setup-os"]
+
 - name: Add fapolicyd rules
   ansible.builtin.copy:
     content: "{{ fapolicyd_rules }}"

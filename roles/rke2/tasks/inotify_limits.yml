@@ -1,0 +1,49 @@
+---
+
+- name: Check that requested inotify limits are valid
+  ansible.builtin.assert:
+    that:
+      - rke2_inotify_requested.values() | reject('match', '^[0-9]*$') | list | length == 0
+      - rke2_inotify_requested.values() | map('int') | max <= 2147483647
+    fail_msg: "rke2_inotify_max_user_instances and rke2_inotify_max_user_watches must be whole numbers up to 2147483647, for example 8192"
+    quiet: true
+  tags: ["setup-os"]
+
+- name: Read current inotify limits
+  ansible.builtin.slurp:
+    src: "/proc/sys/fs/inotify/{{ item }}"
+  loop: "{{ rke2_inotify_requested | dict2items | rejectattr('value', 'equalto', '') | map(attribute='key') | list }}"
+  register: rke2_inotify_current
+  tags: ["setup-os"]
+
+- name: Report inotify limits already above the requested value
+  ansible.builtin.debug:
+    msg: "Keeping fs.inotify.{{ item.item }} at {{ item.content | b64decode | trim }}, requested {{ rke2_inotify_requested[item.item] }}"
+  loop: "{{ rke2_inotify_current.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: (item.content | b64decode | int) > (rke2_inotify_requested[item.item] | int)
+  tags: ["setup-os"]
+
+# Writing the higher of the two values keeps this file from lowering a limit at boot.
+- name: Persist inotify limits
+  ansible.builtin.copy:
+    content: |
+      {% for limit in rke2_inotify_current.results %}
+      fs.inotify.{{ limit.item }} = {{ [limit.content | b64decode | int, rke2_inotify_requested[limit.item] | int] | max }}
+      {% endfor %}
+    dest: /etc/sysctl.d/90-rke2-inotify.conf
+    mode: '0644'
+    owner: root
+    group: root
+  tags: ["setup-os"]
+
+# Checks the live value, not the file, so a limit that was not applied earlier is fixed on the next run.
+- name: Apply inotify limits
+  ansible.builtin.command: "sysctl -w fs.inotify.{{ item.item }}={{ rke2_inotify_requested[item.item] | int }}"
+  loop: "{{ rke2_inotify_current.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  changed_when: true
+  when: (item.content | b64decode | int) < (rke2_inotify_requested[item.item] | int)
+  tags: ["setup-os"]
